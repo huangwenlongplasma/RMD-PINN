@@ -10,25 +10,21 @@ import os
 import sys
 from matplotlib.ticker import FuncFormatter
 
-# 添加SOAP模块路径
-sys.path.insert(0, '/xs/new/soap')  # 根据实际路径调整
+sys.path.insert(0, '/xs/new/soap')
 import soap
 from soap import SOAP
 
-# 创建保存目录
 SAVE_DIR = 'soap1'
 os.makedirs(SAVE_DIR, exist_ok=True)
 
-# 设置时间范围限制
-TIME_START_INDEX = 4    # 开始时间索引
-TIME_END_INDEX = 199    # 结束时间索引
+TIME_START_INDEX = 4
+TIME_END_INDEX = 199
 
-# 数据采样率（2%采样率，与第二个代码一致）
-DATA_SAMPLING_RATE = 0.05
+DATA_SAMPLING_RATE = 0.02
 
-epochs = 100000  # 训练代数
-h = 10000  # 画图网格密度
-N = 10000  # 内点配置点数
+epochs = 100000
+h = 10000
+N = 10000
 
 mu0 = 4 * np.pi * 1e-7
 mi = 1.67e-27
@@ -48,16 +44,13 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"使用设备: {device}")
 dtype = torch.float32
 
-# 固定随机种子以确保可重复性
 np.random.seed(42)
 torch.manual_seed(42)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(42)
 
-# 加载和采样数据 - 与第二个代码完全一致的数据处理逻辑
 def load_data():
     try:
-        # 加载psi数据
         mat_data = scipy.io.loadmat('psi-1000.mat')
         psi = mat_data['data']
         psi = psi/psic
@@ -66,7 +59,6 @@ def load_data():
         t = t/tau_a
         x = x/a
 
-        # 加载phi数据
         mat_data1 = scipy.io.loadmat('phi-1000.mat')
         phi = mat_data1['data']
         phi = -phi*k*B0*tau_a/psic
@@ -74,7 +66,6 @@ def load_data():
         print(f"原始数据形状: psi: {psi.shape}, phi: {phi.shape}")
         print(f"时间点数量: {psi.shape[0]}, 空间点数量: {psi.shape[1]}")
         
-        # 应用时间范围限制
         psi_limited = psi[TIME_START_INDEX:TIME_END_INDEX+1, :]
         phi_limited = phi[TIME_START_INDEX:TIME_END_INDEX+1, :]
         t_limited = t[TIME_START_INDEX:TIME_END_INDEX+1]
@@ -82,41 +73,32 @@ def load_data():
         print(f"限制后数据形状: psi: {psi_limited.shape}, phi: {phi_limited.shape}")
         print(f"限制后时间点数量: {psi_limited.shape[0]}, 空间点数量: {psi_limited.shape[1]}")
         
-        # 创建网格
         X, T = np.meshgrid(x.flatten(), t_limited.flatten())
         
-        # 转换为完整数据的张量
         psi_tensor = torch.from_numpy(psi_limited).to(device, dtype=torch.float32)
         phi_tensor = torch.from_numpy(phi_limited).to(device, dtype=torch.float32)
         X_tensor = torch.from_numpy(X).to(device, dtype=torch.float32)
         T_tensor = torch.from_numpy(T).to(device, dtype=torch.float32)
         
-        # 扁平化所有数据
         X_flat = X.flatten()
         T_flat = T.flatten()
         psi_flat = psi_limited.flatten()
         phi_flat = phi_limited.flatten()
         
-        # 计算总点数
         total_points = X_flat.shape[0]
         
         if DATA_SAMPLING_RATE < 1.0:
-            # 实际进行采样
             print(f"执行数据采样，采样率: {DATA_SAMPLING_RATE*100:.1f}%")
             
-            # 计算需要采样的点数
             sample_size = int(total_points * DATA_SAMPLING_RATE)
             
-            # 生成随机索引
             indices = np.random.choice(total_points, sample_size, replace=False)
             
-            # 采样数据
             X_sampled = X_flat[indices]
             T_sampled = T_flat[indices]
             psi_sampled = psi_flat[indices]
             phi_sampled = phi_flat[indices]
         else:
-            # 使用全部数据作为"采样"数据
             print(f"使用全部数据 (100% 采样)")
             indices = np.arange(total_points)
             X_sampled = X_flat
@@ -124,7 +106,6 @@ def load_data():
             psi_sampled = psi_flat
             phi_sampled = phi_flat
         
-        # 可视化采样点分布
         t_min = np.min(T_sampled)
         t_max = np.max(T_sampled)
 
@@ -165,7 +146,6 @@ def load_data():
             dpi=300, bbox_inches='tight')
         plt.close()
         
-        # 统一将采样数据转换为张量
         X_tensor_sampled = torch.from_numpy(X_sampled).to(device, dtype=torch.float32).reshape(-1, 1)
         T_tensor_sampled = torch.from_numpy(T_sampled).to(device, dtype=torch.float32).reshape(-1, 1)
         psi_tensor_sampled = torch.from_numpy(psi_sampled).to(device, dtype=torch.float32).reshape(-1, 1)
@@ -177,7 +157,6 @@ def load_data():
         print(f"加载数据时出错: {e}")
         return None, None, None, None, None, None, None, None, None, None
 
-# 加载数据
 psi, phi, X, T, x, t, X_sampled, T_sampled, psi_sampled, phi_sampled = load_data()
 
 if psi is None:
@@ -191,9 +170,7 @@ print(f"x dtype: {x.dtype}")
 print(f"psi dtype: {psi.dtype}")
 print(f"psi shape: {psi.shape}")
 
-# Domain and Sampling - 只保留内点函数
 def interior_1(N=N, m=m):
-    # 内点
     x = 2 * torch.rand(N, 1) - 1
     t = torch.rand(N, 1) * m
     cond = torch.zeros_like(x)
@@ -203,7 +180,6 @@ def interior_1(N=N, m=m):
     return x.requires_grad_(True), t.requires_grad_(True), cond
 
 def interior_2(N=N, m=m):
-    # 内点
     x = 2 * torch.rand(N, 1) - 1
     t = torch.rand(N, 1) * m
     cond = torch.zeros_like(x)
@@ -212,16 +188,12 @@ def interior_2(N=N, m=m):
     cond = cond.to(device)
     return x.requires_grad_(True), t.requires_grad_(True), cond
 
-# 统一数据获取函数
 def data_psi():
-    # 使用采样数据
     return X_sampled.requires_grad_(True), T_sampled.requires_grad_(True), psi_sampled
 
 def data_phi():
-    # 使用采样数据
     return X_sampled.requires_grad_(True), T_sampled.requires_grad_(True), phi_sampled
 
-# Neural Network - 与原代码一致
 class PINN(torch.nn.Module):
     def __init__(self):
         super(PINN, self).__init__()
@@ -273,9 +245,8 @@ class PINN(torch.nn.Module):
 complex_mse_loss = torch.nn.MSELoss().to(device)
 u = PINN().to(device)
 
-# 使用SOAP优化器替换Adam
 opt = SOAP(u.parameters(), lr=3e-4, betas=(0.95, 0.95), weight_decay=0.01, precondition_frequency=10)
-scheduler = lr_scheduler.StepLR(opt, step_size=10000, gamma=0.9)
+scheduler = lr_scheduler.StepLR(opt, step_size=5000, gamma=0.9)
 
 def gradients(u, x, order=1):
     if order == 1:
@@ -285,35 +256,31 @@ def gradients(u, x, order=1):
     else:
         return gradients(gradients(u, x), x, order=order - 1)
 
-# 修复：统一输入顺序为 [x, t] （空间在前，时间在后）
 def l_interior_1(u):
-    # 损失函数L1
     x, t, cond = interior_1()
-    psin1, phin = u(torch.cat([x, t], dim=1))  # 修改为 [x, t] 顺序
+    psin1, phin = u(torch.cat([x, t], dim=1))
     return complex_mse_loss(
         gradients(psin1, t, 1) - x * phin - (tau_a / tau_r) * (gradients(psin1, x, 2) - k ** 2 * a ** 2 * psin1), cond)
 
 def l_interior_2(u):
-    # 损失函数L2
     x, t, cond = interior_2()
-    psin1, phin = u(torch.cat([x, t], dim=1))  # 修改为 [x, t] 顺序
+    psin1, phin = u(torch.cat([x, t], dim=1))
     return complex_mse_loss(
         gradients(gradients(phin, x, 2), t, 1) - k ** 2 * a ** 2 * gradients(phin, t, 1) + (k * a) ** 2 * x * (
                     gradients(psin1, x, 2) - k ** 2 * a ** 2 * psin1), cond)
 
 def l_data_psi(u):
     X, T, cond = data_psi()
-    X_star = torch.cat([X, T], dim=1)  # 修改为 [X, T] 顺序，即 [x, t] 顺序
+    X_star = torch.cat([X, T], dim=1)
     psin1, phin = u(X_star)
     return complex_mse_loss(psin1, cond)
 
 def l_data_phi(u):
     X, T, cond = data_phi()
-    X_star = torch.cat([X, T], dim=1)  # 修改为 [X, T] 顺序，即 [x, t] 顺序
+    X_star = torch.cat([X, T], dim=1)
     psin1, phin = u(X_star)
     return complex_mse_loss(phin, cond)
 
-# Training - 只包含4个损失项
 losses_total = []
 losses_interior_1 = []
 losses_interior_2 = []
@@ -322,10 +289,8 @@ losses_data_phi = []
 
 start_time = time.time()
 for i in range(epochs):
-    scheduler.step()
     opt.zero_grad()
     
-    # 计算4个损失项
     l1 = l_interior_1(u)
     l2 = l_interior_2(u)
     l3 = l_data_psi(u)
@@ -334,8 +299,8 @@ for i in range(epochs):
     l = l1 + l2 + l3 + l4
     l.backward()
     opt.step()
+    scheduler.step()
     
-    # 记录损失
     losses_total.append(l.item())
     losses_interior_1.append(l1.item())
     losses_interior_2.append(l2.item())
@@ -349,14 +314,12 @@ for i in range(epochs):
         print(f"l3 (Data psi)= {l3.item():.4f}")
         print(f"l4 (Data phi)= {l4.item():.4f}")
 
-# 将损失值列表保存到文件
 np.savetxt(f'{SAVE_DIR}/losses_total.txt', losses_total)
 np.savetxt(f'{SAVE_DIR}/losses_interior_1.txt', losses_interior_1)
 np.savetxt(f'{SAVE_DIR}/losses_interior_2.txt', losses_interior_2)
 np.savetxt(f'{SAVE_DIR}/losses_data_psi.txt', losses_data_psi)
 np.savetxt(f'{SAVE_DIR}/losses_data_phi.txt', losses_data_phi)
 
-# 绘制损失变化图
 plt.figure(figsize=(10, 5))
 plt.yscale('log')
 plt.plot(range(epochs), losses_interior_1, label='Interior 1 Loss')
@@ -371,12 +334,10 @@ plt.grid()
 plt.savefig(f'{SAVE_DIR}/loss.png')
 plt.close()
 
-# 修复：统一预测时的输入顺序为 [x, t]
-X_star1 = torch.hstack((X.flatten()[:, None], T.flatten()[:, None]))  # 修改为 [X, T] 顺序
+X_star1 = torch.hstack((X.flatten()[:, None], T.flatten()[:, None]))
 with torch.no_grad():
     psin1, phin = u(X_star1)
 
-# 转换为numpy数组
 psi_np = psi.cpu().detach().numpy()
 phi_np = phi.cpu().detach().numpy()
 psin1_np = psin1.cpu().detach().numpy()
@@ -391,15 +352,12 @@ print('Error phiu: %e' % (np.linalg.norm(phi_np.flatten() - phin_np.flatten(), 2
 Error = np.mean(np.abs(phi_np.flatten() - phin_np.flatten()))
 print('Error phi: %e' % (Error))
 
-# 真实值与预测值对比图 - 与第二个代码一致的代码
 nx = psi_np.shape[1]
 nt = psi_np.shape[0]
 
-# 重新整形预测结果到时空网格
 psin1_grid = psin1_np.reshape(nt, nx)
 phin_grid = phin_np.reshape(nt, nx)
 
-# 选择索引41、101和141的时间点进行对比图绘制
 time_indices = [41, 101, 141]
 
 for t_idx in time_indices:
@@ -409,7 +367,6 @@ for t_idx in time_indices:
     psin1_values = psin1_grid[t_idx, :]
     phin_values = phin_grid[t_idx, :]
 
-    # ψ 对比图
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.plot(x_values, psin1_values, 'b-', linewidth=2, label='Prediction')
     ax.plot(x_values, psi_values, 'r--', linewidth=2, label='Numerical')
@@ -433,7 +390,6 @@ for t_idx in time_indices:
     plt.savefig(f'{SAVE_DIR}/psin1_t{t_idx}.png', dpi=300, bbox_inches='tight')
     plt.close()
 
-    # φ 对比图
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.plot(x_values, phin_values, 'b-', linewidth=2, label='Prediction')
     ax.plot(x_values, phi_values, 'r--', linewidth=2, label='Numerical')
@@ -458,33 +414,27 @@ for t_idx in time_indices:
     plt.savefig(f'{SAVE_DIR}/phin1_t{t_idx}.png', dpi=300, bbox_inches='tight')
     plt.close()
 
-# ========== 修改的PSI随时间变化图 ==========
 x_values = x.flatten()
-x0_idx = np.abs(x_values).argmin()  # 找到最接近x=0的索引
+x0_idx = np.abs(x_values).argmin()
 
-# 提取真实数据在x=0处随时间的变化
 psi_x0_true = psi_np[:, x0_idx]
 
-# 使用时间索引作为横坐标（0到200）
-time_axis = np.arange(psi_np.shape[0])  # 0, 1, 2, ..., 195
+time_axis = np.arange(psi_np.shape[0])
 
-# 修复：生成预测值时使用 [x, t] 顺序
 normalized_time = t.flatten()
 t_for_pred = torch.tensor(normalized_time, dtype=torch.float32).reshape(-1, 1).to(device)
 x0_tensor = torch.zeros_like(t_for_pred).to(device)
-x0_input = torch.cat([x0_tensor, t_for_pred], dim=1)  # 修改为 [x0, t] 顺序
+x0_input = torch.cat([x0_tensor, t_for_pred], dim=1)
 
 with torch.no_grad():
     psi_x0_pred, _ = u(x0_input)
 
 psi_x0_pred = psi_x0_pred.cpu().numpy().flatten()
 
-# 画图 - 修改坐标范围和图例
 fig, ax = plt.subplots(figsize=(10, 6))
 ax.plot(time_axis, psi_x0_pred, 'b-', lw=2, label='Predicted solution')
 ax.plot(time_axis, psi_x0_true, 'r--', lw=2, label='Numerical solution')
 
-# 修改坐标范围
 ax.set_xlim(0, 200)
 ax.set_xticks([0, 50, 100, 150, 200])
 ax.set_ylim(0, 0.5)
@@ -500,40 +450,33 @@ plt.tight_layout()
 plt.savefig(f'{SAVE_DIR}/psi_x0_time.png', dpi=300, bbox_inches='tight')
 plt.close()
 
-
 time_indices = [41, 101, 141]
 comparison_data_flat = {}
 
 for t_idx in time_indices:
     x_values = X_np[t_idx, :] if len(X_np.shape) > 1 else np.linspace(-1, 1, nx)
     
-    # 使用扁平化的键名格式，与第二个代码保持一致
     comparison_data_flat[f't{t_idx}_x'] = x_values
     comparison_data_flat[f't{t_idx}_psi_true'] = psi_np[t_idx, :]
     comparison_data_flat[f't{t_idx}_psi_pred'] = psin1_grid[t_idx, :]
     comparison_data_flat[f't{t_idx}_phi_true'] = phi_np[t_idx, :]
     comparison_data_flat[f't{t_idx}_phi_pred'] = phin_grid[t_idx, :]
 
-# 保存为plot_data_time_comparison1.mat文件
 scipy.io.savemat(f'{SAVE_DIR}/plot_data_time_comparison1.mat', comparison_data_flat)
 
-# ========== t=0时psi随x的变化图（修改图例） ==========
-# 提取t=0时刻（第一个时间点）的数据
-t0_idx = 0  # 第一个时间点
+t0_idx = 0
 x_values = x.flatten()
 psi_t0_true = psi_np[t0_idx, :]
 
-# 修复：生成预测值时使用 [x, t] 顺序
 x_for_pred = torch.tensor(x_values, dtype=torch.float32).reshape(-1, 1).to(device)
-t0_tensor = torch.zeros_like(x_for_pred).to(device)  # t=0
-t0_input = torch.cat([x_for_pred, t0_tensor], dim=1)  # 修改为 [x, t0] 顺序
+t0_tensor = torch.zeros_like(x_for_pred).to(device)
+t0_input = torch.cat([x_for_pred, t0_tensor], dim=1)
 
 with torch.no_grad():
     psi_t0_pred, _ = u(t0_input)
 
 psi_t0_pred = psi_t0_pred.cpu().numpy().flatten()
 
-# 画图
 fig, ax = plt.subplots(figsize=(10, 6))
 ax.plot(x_values, psi_t0_pred, 'b-', lw=2, label='Predicted solution')
 ax.plot(x_values, psi_t0_true, 'r--', lw=2, label='Numerical solution')
@@ -553,22 +496,15 @@ plt.tight_layout()
 plt.savefig(f'{SAVE_DIR}/psi_t0_x.png', dpi=300, bbox_inches='tight')
 plt.close()
 
-# 保存模型
 torch.save(u.state_dict(), f'{SAVE_DIR}/pinn_model_soap.pth')
-
-# =====================================================
-# 修改后的误差热力图（使用统一标尺 PSI_VMAX=0.002, PHI_VMAX=0.0035）
-# =====================================================
 
 print("\n" + "="*60)
 print("生成误差热力图...")
 print("="*60)
 
-# 计算误差网格
 psi_error_grid = np.abs(psi_np - psin1_grid)
 phi_error_grid = np.abs(phi_np - phin_grid)
 
-# 获取时间轴（使用原始时间步索引，从TIME_START_INDEX到TIME_END_INDEX）
 time_steps = np.arange(TIME_START_INDEX, TIME_END_INDEX + 1)
 x_values = x.flatten()
 
@@ -576,20 +512,17 @@ print(f"误差网格形状: psi_error: {psi_error_grid.shape}, phi_error: {phi_e
 print(f"时间步范围: {time_steps[0]} 到 {time_steps[-1]}")
 print(f"空间点数: {len(x_values)}")
 
-# 选择要显示的时间步（每10步显示一个，总共约20个时间步）
 step_interval = max(1, (len(time_steps) - 1) // 20)
 display_indices = np.arange(0, len(time_steps), step_interval)
 display_time_steps = time_steps[display_indices]
 
 print(f"显示的时间步数: {len(display_time_steps)}")
 
-# 提取用于热力图的数据
 psi_error_subset = psi_error_grid[display_indices, :]
 phi_error_subset = phi_error_grid[display_indices, :]
 
-# ===== 使用统一的固定标尺上限 =====
-PSI_VMAX = 0.002   # 2e-3
-PHI_VMAX = 0.0035  # 3.5e-3
+PSI_VMAX = 0.002
+PHI_VMAX = 0.0035
 
 print(f"\nψ误差统计:")
 print(f"  最小值: {np.min(psi_error_subset):.6e}")
@@ -603,13 +536,11 @@ print(f"  最大值: {np.max(phi_error_subset):.6e}")
 print(f"  平均值: {np.mean(phi_error_subset):.6e}")
 print(f"  统一上限: {PHI_VMAX:.4f}")
 
-# ===== 科学计数法格式化函数 =====
 def scientific_format(x, pos):
     if x == 0:
         return '0'
     return f'{x:.1e}'
 
-# ===== ψ误差热力图（精简版）=====
 fig, ax = plt.subplots(figsize=(12, 6))
 
 im = ax.imshow(psi_error_subset, aspect='auto', cmap='viridis',
@@ -617,21 +548,17 @@ im = ax.imshow(psi_error_subset, aspect='auto', cmap='viridis',
                vmin=0, vmax=PSI_VMAX,
                interpolation='bilinear')
 
-# 精简标题和轴标签
 ax.set_title(r'$\hat{\psi}_1$', fontsize=16, fontweight='bold')
 ax.set_xlabel(r'$\hat{x}$', fontsize=14)
 ax.set_ylabel(r'$t$', fontsize=14)
 
-# y轴只显示0, 50, 100, 150, 200
 y_positions = np.linspace(0, len(display_indices)-1, 5)
 ax.set_yticks(y_positions)
 ax.set_yticklabels(['0', '50', '100', '150', '200'], fontsize=12)
 
-# x轴刻度
 ax.set_xticks(np.linspace(-1, 1, 5))
 ax.set_xticklabels([f'{-1.0:.1f}', f'{-0.5:.1f}', f'{0.0:.1f}', f'{0.5:.1f}', f'{1.0:.1f}'], fontsize=12)
 
-# 使用科学计数法显示colorbar
 cbar = plt.colorbar(im, ax=ax, shrink=0.8, pad=0.02, format=FuncFormatter(scientific_format))
 cbar.ax.tick_params(labelsize=12)
 
@@ -640,7 +567,6 @@ plt.savefig(f'{SAVE_DIR}/psi_error_heatmap_soap.png', dpi=300, bbox_inches='tigh
 plt.close()
 print("已保存: psi_error_heatmap_soap.png")
 
-# ===== φ误差热力图（精简版）=====
 fig, ax = plt.subplots(figsize=(12, 6))
 
 im = ax.imshow(phi_error_subset, aspect='auto', cmap='viridis',
@@ -648,21 +574,17 @@ im = ax.imshow(phi_error_subset, aspect='auto', cmap='viridis',
                vmin=0, vmax=PHI_VMAX,
                interpolation='bilinear')
 
-# 精简标题和轴标签
 ax.set_title(r'$\hat{\phi}_1$', fontsize=16, fontweight='bold')
 ax.set_xlabel(r'$\hat{x}$', fontsize=14)
 ax.set_ylabel(r'$t$', fontsize=14)
 
-# y轴只显示0, 50, 100, 150, 200
 y_positions = np.linspace(0, len(display_indices)-1, 5)
 ax.set_yticks(y_positions)
 ax.set_yticklabels(['0', '50', '100', '150', '200'], fontsize=12)
 
-# x轴刻度
 ax.set_xticks(np.linspace(-1, 1, 5))
 ax.set_xticklabels([f'{-1.0:.1f}', f'{-0.5:.1f}', f'{0.0:.1f}', f'{0.5:.1f}', f'{1.0:.1f}'], fontsize=12)
 
-# 使用科学计数法显示colorbar
 cbar = plt.colorbar(im, ax=ax, shrink=0.8, pad=0.02, format=FuncFormatter(scientific_format))
 cbar.ax.tick_params(labelsize=12)
 
@@ -671,10 +593,8 @@ plt.savefig(f'{SAVE_DIR}/phi_error_heatmap_soap.png', dpi=300, bbox_inches='tigh
 plt.close()
 print("已保存: phi_error_heatmap_soap.png")
 
-# ===== 组合热力图 (ψ和φ并排) =====
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
 
-# ψ误差
 im1 = ax1.imshow(psi_error_subset, aspect='auto', cmap='viridis',
                  extent=[x_values[0], x_values[-1], len(display_indices)-0.5, -0.5],
                  vmin=0, vmax=PSI_VMAX,
@@ -683,7 +603,6 @@ ax1.set_title(r'$\hat{\psi}_1$', fontsize=16, fontweight='bold')
 ax1.set_xlabel(r'$\hat{x}$', fontsize=14)
 ax1.set_ylabel(r'$t$', fontsize=14)
 
-# y轴只显示0, 50, 100, 150, 200
 y_positions = np.linspace(0, len(display_indices)-1, 5)
 ax1.set_yticks(y_positions)
 ax1.set_yticklabels(['0', '50', '100', '150', '200'], fontsize=12)
@@ -692,7 +611,6 @@ ax1.set_xticklabels([f'{-1.0:.1f}', f'{-0.5:.1f}', f'{0.0:.1f}', f'{0.5:.1f}', f
 cbar1 = plt.colorbar(im1, ax=ax1, shrink=0.8, pad=0.02, format=FuncFormatter(scientific_format))
 cbar1.ax.tick_params(labelsize=11)
 
-# φ误差
 im2 = ax2.imshow(phi_error_subset, aspect='auto', cmap='viridis',
                  extent=[x_values[0], x_values[-1], len(display_indices)-0.5, -0.5],
                  vmin=0, vmax=PHI_VMAX,
@@ -713,7 +631,6 @@ plt.savefig(f'{SAVE_DIR}/combined_error_heatmap_soap.png', dpi=300, bbox_inches=
 plt.close()
 print("已保存: combined_error_heatmap_soap.png")
 
-# ===== 统计误差随时间的变化 =====
 mean_psi_error = np.mean(psi_error_grid, axis=1)
 mean_phi_error = np.mean(phi_error_grid, axis=1)
 max_psi_error = np.max(psi_error_grid, axis=1)
@@ -742,7 +659,6 @@ plt.savefig(f'{SAVE_DIR}/error_vs_time_soap.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("已保存: error_vs_time_soap.png")
 
-# ===== 保存误差数据到MATLAB文件 =====
 scipy.io.savemat(f'{SAVE_DIR}/error_data_soap.mat', {
     'time_steps': time_steps,
     'x_values': x_values,
@@ -761,13 +677,8 @@ scipy.io.savemat(f'{SAVE_DIR}/error_data_soap.mat', {
 })
 print("已保存: error_data_soap.mat")
 
-# =====================================================
-# 原有：保存所有画图相关的数据到文件，供MATLAB使用
-# =====================================================
-
 print("\n开始保存画图数据到文件...")
 
-# 1. 保存采样点分布数据
 sampling_data = {
     'X_sampled': X_sampled.cpu().detach().numpy().flatten(),
     'T_sampled': T_sampled.cpu().detach().numpy().flatten(),
@@ -779,10 +690,8 @@ sampling_data = {
     'time_end_index': TIME_END_INDEX
 }
 
-# 保存为.mat文件
 scipy.io.savemat(f'{SAVE_DIR}/sampling_distribution_data.mat', sampling_data)
 
-# 2. 保存损失曲线数据
 loss_data = {
     'losses_total': np.array(losses_total),
     'losses_interior_1': np.array(losses_interior_1),
@@ -796,7 +705,6 @@ loss_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/loss_curves_data.mat', loss_data)
 
-# 3. 保存特定时间点的对比数据
 comparison_data = {}
 time_indices = [41, 101, 141]
 
@@ -817,7 +725,6 @@ for t_idx in time_indices:
 
 scipy.io.savemat(f'{SAVE_DIR}/comparison_data.mat', comparison_data)
 
-# 4. 保存x=0处psi随时间变化的数据
 x0_time_data = {
     'time_axis': time_axis,
     'psi_x0_true': psi_x0_true,
@@ -827,7 +734,6 @@ x0_time_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/psi_x0_time_data.mat', x0_time_data)
 
-# 5. 保存t=0时psi随x变化的数据
 t0_x_data = {
     'x_values': x_values,
     'psi_t0_true': psi_t0_true,
@@ -837,7 +743,6 @@ t0_x_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/psi_t0_x_data.mat', t0_x_data)
 
-# 6. 保存完整的预测结果和真实数据
 full_results_data = {
     'psi_true': psi_np,
     'psi_pred': psin1_grid,
@@ -853,7 +758,6 @@ full_results_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/full_results_data.mat', full_results_data)
 
-# 7. 保存误差信息
 error_data = {
     'psi_l2_error': np.linalg.norm(psi_np.flatten() - psin1_np.flatten(), 2) / np.linalg.norm(psi_np.flatten(), 2),
     'psi_mean_error': np.mean(np.abs(psi_np.flatten() - psin1_np.flatten())),
@@ -865,7 +769,6 @@ error_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/error_data.mat', error_data)
 
-# 8. 保存训练参数和配置信息（包含SOAP特有参数）
 config_data = {
     'mu0': mu0,
     'mi': mi,
@@ -894,7 +797,6 @@ config_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/config_data.mat', config_data)
 
-# 9. 创建训练摘要（SOAP版本）
 training_summary = {
     'total_epochs': epochs,
     'optimizer_type': 'SOAP',
@@ -907,7 +809,6 @@ training_summary = {
     'phi_l2_error': np.linalg.norm(phi_np.flatten() - phin_np.flatten(), 2) / np.linalg.norm(phi_np.flatten(), 2)
 }
 
-# 保存训练摘要
 import json
 with open(f'{SAVE_DIR}/training_summary.json', 'w') as f:
     json.dump(training_summary, f, indent=2)
