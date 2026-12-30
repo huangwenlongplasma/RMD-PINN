@@ -301,8 +301,6 @@ print(f"后 {lbfgs_epochs} 轮使用 L-BFGS 优化器")
 
 print("\n=== 第一阶段：Adam 优化器 ===")
 for i in range(adam_epochs):
-    scheduler_adam.step()
-    
     current_lr = opt_adam.param_groups[0]['lr']
     learning_rates.append(current_lr)
     
@@ -312,6 +310,7 @@ for i in range(adam_epochs):
     
     l.backward()
     opt_adam.step()
+    scheduler_adam.step()
     
     losses_total.append(l.item())
     losses_interior_1.append(l1.item())
