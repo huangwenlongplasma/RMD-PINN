@@ -245,8 +245,8 @@ class PINN(torch.nn.Module):
 complex_mse_loss = torch.nn.MSELoss().to(device)
 u = PINN().to(device)
 
-opt = SOAP(u.parameters(), lr=3e-4, betas=(0.95, 0.95), weight_decay=0.01, precondition_frequency=10)
-scheduler = lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=6e-7)
+opt = SOAP(u.parameters(), lr=6e-4, betas=(0.95, 0.95), weight_decay=0.01, precondition_frequency=10)
+scheduler = lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=3e-7)
 
 def gradients(u, x, order=1):
     if order == 1:
@@ -318,7 +318,6 @@ for i in range(epochs):
         print(f"l3 (Data psi)= {l3.item():.6f}")
         print(f"l4 (Data phi)= {l4.item():.6f}")
 
-# 保存损失和学习率数据
 np.savetxt(f'{SAVE_DIR}/losses_total.txt', losses_total)
 np.savetxt(f'{SAVE_DIR}/losses_interior_1.txt', losses_interior_1)
 np.savetxt(f'{SAVE_DIR}/losses_interior_2.txt', losses_interior_2)
@@ -326,7 +325,6 @@ np.savetxt(f'{SAVE_DIR}/losses_data_psi.txt', losses_data_psi)
 np.savetxt(f'{SAVE_DIR}/losses_data_phi.txt', losses_data_phi)
 np.savetxt(f'{SAVE_DIR}/lr_history.txt', lr_history)
 
-# 绘制损失和学习率图
 fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 10))
 
 ax1.set_yscale('log')
@@ -353,7 +351,6 @@ plt.savefig(f'{SAVE_DIR}/loss_and_lr.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("损失和学习率图已保存")
 
-# 获取预测结果
 X_star1 = torch.hstack((T.flatten()[:, None], X.flatten()[:, None]))
 with torch.no_grad():
     psin1, phin = u(X_star1)
@@ -365,7 +362,6 @@ phin_np = phin.cpu().detach().numpy()
 X_np = X.cpu().detach().numpy()
 T_np = T.cpu().detach().numpy()
 
-# 计算误差
 print('Error psiu: %e' % (np.linalg.norm(psi_np.flatten() - psin1_np.flatten(), 2) / np.linalg.norm(psi_np.flatten(), 2)))
 Error = np.mean(np.abs(psi_np.flatten() - psin1_np.flatten()))
 print('Error psi: %e' % (Error))
@@ -373,7 +369,6 @@ print('Error phiu: %e' % (np.linalg.norm(phi_np.flatten() - phin_np.flatten(), 2
 Error = np.mean(np.abs(phi_np.flatten() - phin_np.flatten()))
 print('Error phi: %e' % (Error))
 
-# 保存MATLAB数据
 scipy.io.savemat(f'{SAVE_DIR}/plot_data_basic.mat', {
     'x': x.flatten(),
     't': t.flatten(),
@@ -392,7 +387,6 @@ scipy.io.savemat(f'{SAVE_DIR}/plot_data_basic.mat', {
     'lr_history': np.array(lr_history)
 })
 
-# 保存特定时间点的对比数据
 time_indices = [41, 101, 141]
 nx = psi_np.shape[1]
 nt = psi_np.shape[0]
@@ -411,7 +405,6 @@ for t_idx in time_indices:
 
 scipy.io.savemat(f'{SAVE_DIR}/plot_data_time_comparison.mat', comparison_data)
 
-# 保存x=0处psi随时间变化的数据
 x_values = x.flatten()
 x0_idx = np.abs(x_values).argmin()
 psi_x0_true = psi_np[:, x0_idx]
@@ -432,7 +425,6 @@ scipy.io.savemat(f'{SAVE_DIR}/plot_data_psi_x0_time.mat', {
     'psi_x0_pred': psi_x0_pred
 })
 
-# 保存t=0时psi随x变化的数据
 t0_idx = 0
 psi_t0_true = psi_np[t0_idx, :]
 
@@ -451,7 +443,6 @@ scipy.io.savemat(f'{SAVE_DIR}/plot_data_psi_t0_x.mat', {
     'psi_t0_pred': psi_t0_pred
 })
 
-# 保存采样数据信息 - 添加 .detach()
 T_sampled_np = T_sampled.detach().cpu().numpy().flatten()
 X_sampled_np = X_sampled.detach().cpu().numpy().flatten()
 
@@ -470,7 +461,6 @@ scipy.io.savemat(f'{SAVE_DIR}/plot_data_sampling.mat', {
 
 print("MATLAB数据文件已保存")
 
-# ========== 绘制PSI对比图 ==========
 for t_idx in time_indices:
     x_values = X_np[t_idx, :] if len(X_np.shape) > 1 else np.linspace(-1, 1, nx)
     psi_values = psi_np[t_idx, :]
@@ -500,7 +490,6 @@ for t_idx in time_indices:
     plt.close()
     print(f"PSI对比图 t={t_idx} 已保存")
 
-# ========== 绘制PHI对比图 ==========
 for t_idx in time_indices:
     x_values = X_np[t_idx, :] if len(X_np.shape) > 1 else np.linspace(-1, 1, nx)
     phi_values = phi_np[t_idx, :]
@@ -531,7 +520,6 @@ for t_idx in time_indices:
     plt.close()
     print(f"PHI对比图 t={t_idx} 已保存")
 
-# ========== PSI随时间变化图 (x=0) ==========
 fig, ax = plt.subplots(figsize=(10, 6))
 time_axis = np.arange(psi_np.shape[0])
 ax.plot(time_axis, psi_x0_pred, 'b-', lw=2, label='Predicted solution')
@@ -553,7 +541,6 @@ plt.savefig(f'{SAVE_DIR}/psi_x0_time.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("PSI随时间变化图 (x=0) 已保存")
 
-# ========== PSI随x变化图 (t=0) ==========
 fig, ax = plt.subplots(figsize=(10, 6))
 ax.plot(x_values, psi_t0_pred, 'b-', lw=2, label='Predicted solution')
 ax.plot(x_values, psi_t0_true, 'r--', lw=2, label='Numerical solution')
@@ -574,19 +561,13 @@ plt.savefig(f'{SAVE_DIR}/psi_t0_x.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("PSI随x变化图 (t=0) 已保存")
 
-# ============================================================================
-# 修改后的误差热力图（使用统一标尺 PSI_VMAX=0.002, PHI_VMAX=0.0035）
-# ============================================================================
-
 print("\n" + "="*60)
 print("生成误差热力图...")
 print("="*60)
 
-# 计算误差网格
 psi_error_grid = np.abs(psi_np - psin1_grid)
 phi_error_grid = np.abs(phi_np - phin_grid)
 
-# 获取时间轴（使用原始时间步索引，从TIME_START_INDEX到TIME_END_INDEX）
 time_steps = np.arange(TIME_START_INDEX, TIME_END_INDEX + 1)
 x_values = x.flatten()
 
@@ -594,20 +575,17 @@ print(f"误差网格形状: psi_error: {psi_error_grid.shape}, phi_error: {phi_e
 print(f"时间步范围: {time_steps[0]} 到 {time_steps[-1]}")
 print(f"空间点数: {len(x_values)}")
 
-# 选择要显示的时间步（每10步显示一个，总共约20个时间步）
 step_interval = max(1, (len(time_steps) - 1) // 20)
 display_indices = np.arange(0, len(time_steps), step_interval)
 display_time_steps = time_steps[display_indices]
 
 print(f"显示的时间步数: {len(display_time_steps)}")
 
-# 提取用于热力图的数据
 psi_error_subset = psi_error_grid[display_indices, :]
 phi_error_subset = phi_error_grid[display_indices, :]
 
-# ===== 使用统一的固定标尺上限 =====
-PSI_VMAX = 0.002   # 2e-3
-PHI_VMAX = 0.0035  # 3.5e-3
+PSI_VMAX = 0.002
+PHI_VMAX = 0.0035
 
 print(f"\nψ误差统计:")
 print(f"  最小值: {np.min(psi_error_subset):.6e}")
@@ -621,13 +599,11 @@ print(f"  最大值: {np.max(phi_error_subset):.6e}")
 print(f"  平均值: {np.mean(phi_error_subset):.6e}")
 print(f"  统一上限: {PHI_VMAX:.4f}")
 
-# ===== 科学计数法格式化函数 =====
 def scientific_format(x, pos):
     if x == 0:
         return '0'
     return f'{x:.1e}'
 
-# ===== ψ误差热力图（精简版）=====
 fig, ax = plt.subplots(figsize=(12, 6))
 
 im = ax.imshow(psi_error_subset, aspect='auto', cmap='viridis',
@@ -635,21 +611,17 @@ im = ax.imshow(psi_error_subset, aspect='auto', cmap='viridis',
                vmin=0, vmax=PSI_VMAX,
                interpolation='bilinear')
 
-# 精简标题和轴标签
 ax.set_title(r'$\hat{\psi}_1$', fontsize=16, fontweight='bold')
 ax.set_xlabel(r'$\hat{x}$', fontsize=14)
 ax.set_ylabel(r'$t$', fontsize=14)
 
-# y轴只显示0, 50, 100, 150, 200
 y_positions = np.linspace(0, len(display_indices)-1, 5)
 ax.set_yticks(y_positions)
 ax.set_yticklabels(['0', '50', '100', '150', '200'], fontsize=12)
 
-# x轴刻度
 ax.set_xticks(np.linspace(-1, 1, 5))
 ax.set_xticklabels([f'{-1.0:.1f}', f'{-0.5:.1f}', f'{0.0:.1f}', f'{0.5:.1f}', f'{1.0:.1f}'], fontsize=12)
 
-# 使用科学计数法显示colorbar
 cbar = plt.colorbar(im, ax=ax, shrink=0.8, pad=0.02, format=FuncFormatter(scientific_format))
 cbar.ax.tick_params(labelsize=12)
 
@@ -658,7 +630,6 @@ plt.savefig(f'{SAVE_DIR}/psi_error_heatmap.png', dpi=300, bbox_inches='tight', f
 plt.close()
 print("已保存: psi_error_heatmap.png")
 
-# ===== φ误差热力图（精简版）=====
 fig, ax = plt.subplots(figsize=(12, 6))
 
 im = ax.imshow(phi_error_subset, aspect='auto', cmap='viridis',
@@ -666,21 +637,17 @@ im = ax.imshow(phi_error_subset, aspect='auto', cmap='viridis',
                vmin=0, vmax=PHI_VMAX,
                interpolation='bilinear')
 
-# 精简标题和轴标签
 ax.set_title(r'$\hat{\phi}_1$', fontsize=16, fontweight='bold')
 ax.set_xlabel(r'$\hat{x}$', fontsize=14)
 ax.set_ylabel(r'$t$', fontsize=14)
 
-# y轴只显示0, 50, 100, 150, 200
 y_positions = np.linspace(0, len(display_indices)-1, 5)
 ax.set_yticks(y_positions)
 ax.set_yticklabels(['0', '50', '100', '150', '200'], fontsize=12)
 
-# x轴刻度
 ax.set_xticks(np.linspace(-1, 1, 5))
 ax.set_xticklabels([f'{-1.0:.1f}', f'{-0.5:.1f}', f'{0.0:.1f}', f'{0.5:.1f}', f'{1.0:.1f}'], fontsize=12)
 
-# 使用科学计数法显示colorbar
 cbar = plt.colorbar(im, ax=ax, shrink=0.8, pad=0.02, format=FuncFormatter(scientific_format))
 cbar.ax.tick_params(labelsize=12)
 
@@ -689,10 +656,8 @@ plt.savefig(f'{SAVE_DIR}/phi_error_heatmap.png', dpi=300, bbox_inches='tight', f
 plt.close()
 print("已保存: phi_error_heatmap.png")
 
-# ===== 组合热力图 (ψ和φ并排) =====
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
 
-# ψ误差
 im1 = ax1.imshow(psi_error_subset, aspect='auto', cmap='viridis',
                  extent=[x_values[0], x_values[-1], len(display_indices)-0.5, -0.5],
                  vmin=0, vmax=PSI_VMAX,
@@ -701,7 +666,6 @@ ax1.set_title(r'$\hat{\psi}_1$', fontsize=16, fontweight='bold')
 ax1.set_xlabel(r'$\hat{x}$', fontsize=14)
 ax1.set_ylabel(r'$t$', fontsize=14)
 
-# y轴只显示0, 50, 100, 150, 200
 y_positions = np.linspace(0, len(display_indices)-1, 5)
 ax1.set_yticks(y_positions)
 ax1.set_yticklabels(['0', '50', '100', '150', '200'], fontsize=12)
@@ -710,7 +674,6 @@ ax1.set_xticklabels([f'{-1.0:.1f}', f'{-0.5:.1f}', f'{0.0:.1f}', f'{0.5:.1f}', f
 cbar1 = plt.colorbar(im1, ax=ax1, shrink=0.8, pad=0.02, format=FuncFormatter(scientific_format))
 cbar1.ax.tick_params(labelsize=11)
 
-# φ误差
 im2 = ax2.imshow(phi_error_subset, aspect='auto', cmap='viridis',
                  extent=[x_values[0], x_values[-1], len(display_indices)-0.5, -0.5],
                  vmin=0, vmax=PHI_VMAX,
@@ -731,7 +694,6 @@ plt.savefig(f'{SAVE_DIR}/combined_error_heatmap.png', dpi=300, bbox_inches='tigh
 plt.close()
 print("已保存: combined_error_heatmap.png")
 
-# ===== 统计误差随时间的变化 =====
 mean_psi_error = np.mean(psi_error_grid, axis=1)
 mean_phi_error = np.mean(phi_error_grid, axis=1)
 max_psi_error = np.max(psi_error_grid, axis=1)
@@ -760,7 +722,6 @@ plt.savefig(f'{SAVE_DIR}/error_vs_time.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("已保存: error_vs_time.png")
 
-# ===== 保存误差数据到MATLAB文件 =====
 scipy.io.savemat(f'{SAVE_DIR}/error_data.mat', {
     'time_steps': time_steps,
     'x_values': x_values,
@@ -775,11 +736,12 @@ scipy.io.savemat(f'{SAVE_DIR}/error_data.mat', {
     'psi_pred': psin1_grid,
     'phi_pred': phin_grid,
     'psi_true': psi_np,
-    'phi_true': phi_np
+    'phi_true': phi_np,
+    'display_indices': display_indices,
+    'display_time_steps': display_time_steps
 })
 print("已保存: error_data.mat")
 
-# 生成MATLAB绘图脚本
 matlab_script = """clear; clc; close all;
 
 load('plot_data_basic.mat');
@@ -906,7 +868,6 @@ box on;
 
 saveas(gcf, 'psi_t0_x_matlab.png');
 
-% 新增：误差热力图 - 使用统一标尺
 figure('Position', [700, 700, 1200, 600]);
 
 subplot(1,2,1);
@@ -966,7 +927,7 @@ print(f"处理的时间范围: 索引 {TIME_START_INDEX} 到 {TIME_END_INDEX}")
 print(f"数据采样率: {DATA_SAMPLING_RATE*100:.1f}%")
 print(f"所有结果已保存至文件夹: {SAVE_DIR}")
 print("\nSOAP优化器配置:")
-print("- 学习率: 3e-4 (初始) → 1e-6 (最小)")
+print("- 学习率: 6e-4 (初始) → 3e-7(最小)")
 print("- 学习率调度: 余弦退火")
 print("- Beta参数: (0.95, 0.95)")
 print("="*60)
