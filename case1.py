@@ -264,7 +264,7 @@ class PINN(torch.nn.Module):
 complex_mse_loss = torch.nn.MSELoss().to(device)
 u = PINN().to(device)
 opt = torch.optim.Adam(params=u.parameters(), lr=3e-4)
-scheduler = lr_scheduler.StepLR(opt, step_size=3000, gamma=0.9)
+scheduler = lr_scheduler.StepLR(opt, step_size=5000, gamma=0.9)
 
 def gradients(u, x, order=1):
     if order == 1:
@@ -678,7 +678,7 @@ config_data = {
     'time_end_index': TIME_END_INDEX,
     'optimizer_type': 'Adam',
     'adam_lr': 3e-4,
-    'scheduler_step_size': 3000,
+    'scheduler_step_size': 5000,
     'scheduler_gamma': 0.9
 }
 
@@ -737,7 +737,7 @@ training_summary = {
     'optimizer_type': 'Adam',
     'final_loss': losses_total[-1],
     'adam_lr': 3e-4,
-    'scheduler_step_size': 3000,
+    'scheduler_step_size': 5000,
     'scheduler_gamma': 0.9,
     'psi_l2_error': np.linalg.norm(psi_np.flatten() - psin1_np.flatten(), 2) / np.linalg.norm(psi_np.flatten(), 2),
     'phi_l2_error': np.linalg.norm(phi_np.flatten() - phin_np.flatten(), 2) / np.linalg.norm(phi_np.flatten(), 2),
@@ -836,4 +836,5 @@ print("\nAdam优化器配置:")
 print("- 学习率: 3e-4")
 print("- 调度器步长: 3000")
 print("- 调度器衰减因子: 0.9")
+print("1")
 print("="*50)
