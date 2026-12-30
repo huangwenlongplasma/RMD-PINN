@@ -8,20 +8,17 @@ import torch.optim.lr_scheduler as lr_scheduler
 from scipy.interpolate import griddata
 import os
 
-# 创建保存目录
 SAVE_DIR = 'adam1'
 os.makedirs(SAVE_DIR, exist_ok=True)
 
-# 设置时间范围限制
-TIME_START_INDEX = 4    # 开始时间索引
-TIME_END_INDEX = 199    # 结束时间索引
+TIME_START_INDEX = 4
+TIME_END_INDEX = 199
 
-# 数据采样率（2%采样率）
 DATA_SAMPLING_RATE = 0.02
 
-epochs = 100000  # 训练代数
-h = 10000  # 画图网格密度
-N = 10000  # 内点配置点数
+epochs = 100000
+h = 10000
+N = 10000
 
 mu0 = 4 * np.pi * 1e-7
 mi = 1.67e-27
@@ -41,16 +38,13 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"使用设备: {device}")
 dtype = torch.float32
 
-# 固定随机种子以确保可重复性
 np.random.seed(42)
 torch.manual_seed(42)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(42)
 
-# 加载和采样数据 - 与其他代码完全一致的数据处理逻辑
 def load_data():
     try:
-        # 加载psi数据
         mat_data = scipy.io.loadmat('psi-1000.mat')
         psi = mat_data['data']
         psi = psi/psic
@@ -59,7 +53,6 @@ def load_data():
         t = t/tau_a
         x = x/a
 
-        # 加载phi数据
         mat_data1 = scipy.io.loadmat('phi-1000.mat')
         phi = mat_data1['data']
         phi = -phi*k*B0*tau_a/psic
@@ -67,7 +60,6 @@ def load_data():
         print(f"原始数据形状: psi: {psi.shape}, phi: {phi.shape}")
         print(f"时间点数量: {psi.shape[0]}, 空间点数量: {psi.shape[1]}")
         
-        # 应用时间范围限制
         psi_limited = psi[TIME_START_INDEX:TIME_END_INDEX+1, :]
         phi_limited = phi[TIME_START_INDEX:TIME_END_INDEX+1, :]
         t_limited = t[TIME_START_INDEX:TIME_END_INDEX+1]
@@ -75,41 +67,32 @@ def load_data():
         print(f"限制后数据形状: psi: {psi_limited.shape}, phi: {phi_limited.shape}")
         print(f"限制后时间点数量: {psi_limited.shape[0]}, 空间点数量: {psi_limited.shape[1]}")
         
-        # 创建网格
         X, T = np.meshgrid(x.flatten(), t_limited.flatten())
         
-        # 转换为完整数据的张量
         psi_tensor = torch.from_numpy(psi_limited).to(device, dtype=torch.float32)
         phi_tensor = torch.from_numpy(phi_limited).to(device, dtype=torch.float32)
         X_tensor = torch.from_numpy(X).to(device, dtype=torch.float32)
         T_tensor = torch.from_numpy(T).to(device, dtype=torch.float32)
         
-        # 扁平化所有数据
         X_flat = X.flatten()
         T_flat = T.flatten()
         psi_flat = psi_limited.flatten()
         phi_flat = phi_limited.flatten()
         
-        # 计算总点数
         total_points = X_flat.shape[0]
         
         if DATA_SAMPLING_RATE < 1.0:
-            # 实际进行采样
             print(f"执行数据采样，采样率: {DATA_SAMPLING_RATE*100:.1f}%")
             
-            # 计算需要采样的点数
             sample_size = int(total_points * DATA_SAMPLING_RATE)
             
-            # 生成随机索引
             indices = np.random.choice(total_points, sample_size, replace=False)
             
-            # 采样数据
             X_sampled = X_flat[indices]
             T_sampled = T_flat[indices]
             psi_sampled = psi_flat[indices]
             phi_sampled = phi_flat[indices]
         else:
-            # 使用全部数据作为"采样"数据
             print(f"使用全部数据 (100% 采样)")
             indices = np.arange(total_points)
             X_sampled = X_flat
@@ -117,7 +100,6 @@ def load_data():
             psi_sampled = psi_flat
             phi_sampled = phi_flat
         
-        # 可视化采样点分布
         t_min = np.min(T_sampled)
         t_max = np.max(T_sampled)
 
@@ -158,7 +140,6 @@ def load_data():
             dpi=300, bbox_inches='tight')
         plt.close()
         
-        # 统一将采样数据转换为张量
         X_tensor_sampled = torch.from_numpy(X_sampled).to(device, dtype=torch.float32).reshape(-1, 1)
         T_tensor_sampled = torch.from_numpy(T_sampled).to(device, dtype=torch.float32).reshape(-1, 1)
         psi_tensor_sampled = torch.from_numpy(psi_sampled).to(device, dtype=torch.float32).reshape(-1, 1)
@@ -170,7 +151,6 @@ def load_data():
         print(f"加载数据时出错: {e}")
         return None, None, None, None, None, None, None, None, None, None
 
-# 加载数据
 psi, phi, X, T, x, t, X_sampled, T_sampled, psi_sampled, phi_sampled = load_data()
 
 if psi is None:
@@ -183,9 +163,7 @@ print(f"phi shape: {phi.shape}")
 print(f"X shape: {X.shape}")
 print(f"T shape: {T.shape}")
 
-# Domain and Sampling
 def interior_1(N=N, m=m):
-    # 内点
     x = 2 * torch.rand(N, 1) - 1
     t = torch.rand(N, 1) * m
     cond = torch.zeros_like(x)
@@ -195,7 +173,6 @@ def interior_1(N=N, m=m):
     return x.requires_grad_(True), t.requires_grad_(True), cond
 
 def interior_2(N=N, m=m):
-    # 内点
     x = 2 * torch.rand(N, 1) - 1
     t = torch.rand(N, 1) * m
     cond = torch.zeros_like(x)
@@ -205,14 +182,11 @@ def interior_2(N=N, m=m):
     return x.requires_grad_(True), t.requires_grad_(True), cond
 
 def data_psi():
-    # 使用采样数据
     return X_sampled.requires_grad_(True), T_sampled.requires_grad_(True), psi_sampled
 
 def data_phi():
-    # 使用采样数据
     return X_sampled.requires_grad_(True), T_sampled.requires_grad_(True), phi_sampled
 
-# Neural Network
 class PINN(torch.nn.Module):
     def __init__(self):
         super(PINN, self).__init__()
@@ -275,14 +249,12 @@ def gradients(u, x, order=1):
         return gradients(gradients(u, x), x, order=order - 1)
 
 def l_interior_1(u):
-    # 损失函数L1
     x, t, cond = interior_1()
     psin1, phin = u(torch.cat([t, x], dim=1))
     return complex_mse_loss(
         gradients(psin1, t, 1) - x * phin - (tau_a / tau_r) * (gradients(psin1, x, 2) - k ** 2 * a ** 2 * psin1), cond)
 
 def l_interior_2(u):
-    # 损失函数L2
     x, t, cond = interior_2()
     psin1, phin = u(torch.cat([t, x], dim=1))
     return complex_mse_loss(
@@ -301,7 +273,6 @@ def l_data_phi(u):
     psin1, phin = u(X_star)
     return complex_mse_loss(phin, cond)
 
-# 定义总损失函数
 def compute_total_loss():
     l1 = l_interior_1(u)
     l2 = l_interior_2(u)
@@ -309,7 +280,6 @@ def compute_total_loss():
     l4 = l_data_phi(u)
     return l1 + l2 + l3 + l4, l1, l2, l3, l4
 
-# Training
 losses_total = []
 losses_interior_1 = []
 losses_interior_2 = []
@@ -323,14 +293,12 @@ print(f"使用 Adam 优化器训练 {epochs} 轮")
 for i in range(epochs):
     opt.zero_grad()
     
-    # 计算4个损失项
     l, l1, l2, l3, l4 = compute_total_loss()
     
     l.backward()
     opt.step()
     scheduler.step()
     
-    # 记录损失
     losses_total.append(l.item())
     losses_interior_1.append(l1.item())
     losses_interior_2.append(l2.item())
@@ -346,14 +314,12 @@ for i in range(epochs):
 
 print(f"\nAdam 训练完成！最终损失: {losses_total[-1]:.6f}")
 
-# 将损失值列表保存到文件 - 修正文件名
 np.savetxt(f'{SAVE_DIR}/losses_total.txt', losses_total)
 np.savetxt(f'{SAVE_DIR}/losses_interior_1.txt', losses_interior_1)
 np.savetxt(f'{SAVE_DIR}/losses_interior_2.txt', losses_interior_2)
 np.savetxt(f'{SAVE_DIR}/losses_data_psi.txt', losses_data_psi)
 np.savetxt(f'{SAVE_DIR}/losses_data_phi.txt', losses_data_phi)
 
-# 绘制损失变化图
 plt.figure(figsize=(10, 5))
 plt.yscale('log')
 plt.plot(range(epochs), losses_interior_1, label='Interior 1 Loss')
@@ -369,12 +335,10 @@ plt.grid()
 plt.savefig(f'{SAVE_DIR}/loss.png')
 plt.close()
 
-# 计算误差
 X_star1 = torch.hstack((T.flatten()[:, None], X.flatten()[:, None]))
 with torch.no_grad():
     psin1, phin = u(X_star1)
 
-# 转换为numpy数组
 psi_np = psi.cpu().detach().numpy()
 phi_np = phi.cpu().detach().numpy()
 psin1_np = psin1.cpu().detach().numpy()
@@ -389,15 +353,12 @@ print('Error phiu: %e' % (np.linalg.norm(phi_np.flatten() - phin_np.flatten(), 2
 Error = np.mean(np.abs(phi_np.flatten() - phin_np.flatten()))
 print('Error phi: %e' % (Error))
 
-# 真实值与预测值对比图
 nx = psi_np.shape[1]
 nt = psi_np.shape[0]
 
-# 重新整形预测结果到时空网格
 psin1_grid = psin1_np.reshape(nt, nx)
 phin_grid = phin_np.reshape(nt, nx)
 
-# 选择索引41、101和141的时间点进行对比图绘制
 time_indices = [41, 101, 141]
 
 for t_idx in time_indices:
@@ -407,7 +368,6 @@ for t_idx in time_indices:
     psin1_values = psin1_grid[t_idx, :]
     phin_values = phin_grid[t_idx, :]
 
-    # ψ 对比图
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.plot(x_values, psin1_values, 'b-', linewidth=2, label='Prediction')
     ax.plot(x_values, psi_values, 'r--', linewidth=2, label='Numerical')
@@ -431,7 +391,6 @@ for t_idx in time_indices:
     plt.savefig(f'{SAVE_DIR}/psin1_t{t_idx}.png', dpi=300, bbox_inches='tight')
     plt.close()
 
-    # φ 对比图
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.plot(x_values, phin_values, 'b-', linewidth=2, label='Prediction')
     ax.plot(x_values, phi_values, 'r--', linewidth=2, label='Numerical')
@@ -456,17 +415,13 @@ for t_idx in time_indices:
     plt.savefig(f'{SAVE_DIR}/phin1_t{t_idx}.png', dpi=300, bbox_inches='tight')
     plt.close()
 
-# 添加x=0时psi随时间变化的图
 x_values = x.flatten()
-x0_idx = np.abs(x_values).argmin()  # 找到最接近x=0的索引
+x0_idx = np.abs(x_values).argmin()
 
-# 提取真实数据在x=0处随时间的变化
 psi_x0_true = psi_np[:, x0_idx]
 
-# 使用归一化的时间值作为x轴数据
 normalized_time = t.flatten()
 
-# 生成预测值
 t_for_pred = torch.tensor(normalized_time, dtype=torch.float32).reshape(-1, 1).to(device)
 x0_tensor = torch.zeros_like(t_for_pred).to(device)
 x0_input = torch.cat([t_for_pred, x0_tensor], dim=1)
@@ -476,7 +431,6 @@ with torch.no_grad():
 
 psi_x0_pred = psi_x0_pred.cpu().numpy().flatten()
 
-# 画图
 fig, ax = plt.subplots(figsize=(10, 6))
 ax.plot(normalized_time, psi_x0_pred, 'b-', lw=2, label='Prediction')
 ax.plot(normalized_time, psi_x0_true, 'r--', lw=2, label='Numerical')
@@ -496,15 +450,12 @@ plt.tight_layout()
 plt.savefig(f'{SAVE_DIR}/psi_x0_time.png', dpi=300, bbox_inches='tight')
 plt.close()
 
-# 添加t=0时psi随x的变化图
-# 提取t=0时刻（第一个时间点）的数据
-t0_idx = 0  # 第一个时间点
+t0_idx = 0
 x_values = x.flatten()
 psi_t0_true = psi_np[t0_idx, :]
 
-# 生成预测值
 x_for_pred = torch.tensor(x_values, dtype=torch.float32).reshape(-1, 1).to(device)
-t0_tensor = torch.zeros_like(x_for_pred).to(device)  # t=0
+t0_tensor = torch.zeros_like(x_for_pred).to(device)
 t0_input = torch.cat([t0_tensor, x_for_pred], dim=1)
 
 with torch.no_grad():
@@ -512,7 +463,6 @@ with torch.no_grad():
 
 psi_t0_pred = psi_t0_pred.cpu().numpy().flatten()
 
-# 画图
 fig, ax = plt.subplots(figsize=(10, 6))
 ax.plot(x_values, psi_t0_pred, 'b-', lw=2, label='Prediction')
 ax.plot(x_values, psi_t0_true, 'r--', lw=2, label='Numerical')
@@ -532,16 +482,10 @@ plt.tight_layout()
 plt.savefig(f'{SAVE_DIR}/psi_t0_x.png', dpi=300, bbox_inches='tight')
 plt.close()
 
-# 保存模型
 torch.save(u.state_dict(), f'{SAVE_DIR}/pinn_model_adam.pth')
-
-# =====================================================
-# 新增：保存所有画图相关的数据到文件，供MATLAB使用
-# =====================================================
 
 print("\n开始保存画图数据到文件...")
 
-# 1. 保存采样点分布数据
 sampling_data = {
     'X_sampled': X_sampled.cpu().detach().numpy().flatten(),
     'T_sampled': T_sampled.cpu().detach().numpy().flatten(),
@@ -553,10 +497,8 @@ sampling_data = {
     'time_end_index': TIME_END_INDEX
 }
 
-# 保存为.mat文件
 scipy.io.savemat(f'{SAVE_DIR}/sampling_distribution_data.mat', sampling_data)
 
-# 2. 保存损失曲线数据
 loss_data = {
     'losses_total': np.array(losses_total),
     'losses_interior_1': np.array(losses_interior_1),
@@ -570,7 +512,6 @@ loss_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/loss_curves_data.mat', loss_data)
 
-# 3. 保存特定时间点的对比数据
 comparison_data = {}
 time_indices = [41, 101, 141]
 
@@ -591,7 +532,6 @@ for t_idx in time_indices:
 
 scipy.io.savemat(f'{SAVE_DIR}/comparison_data.mat', comparison_data)
 
-# 4. 保存x=0处psi随时间变化的数据
 x0_time_data = {
     'normalized_time': normalized_time,
     'psi_x0_true': psi_x0_true,
@@ -601,7 +541,6 @@ x0_time_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/psi_x0_time_data.mat', x0_time_data)
 
-# 5. 保存t=0时psi随x变化的数据
 t0_x_data = {
     'x_values': x_values,
     'psi_t0_true': psi_t0_true,
@@ -611,7 +550,6 @@ t0_x_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/psi_t0_x_data.mat', t0_x_data)
 
-# 6. 保存完整的预测结果和真实数据
 full_results_data = {
     'psi_true': psi_np,
     'psi_pred': psin1_grid,
@@ -627,7 +565,6 @@ full_results_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/full_results_data.mat', full_results_data)
 
-# 7. 保存误差信息
 error_data = {
     'psi_l2_error': np.linalg.norm(psi_np.flatten() - psin1_np.flatten(), 2) / np.linalg.norm(psi_np.flatten(), 2),
     'psi_mean_error': np.mean(np.abs(psi_np.flatten() - psin1_np.flatten())),
@@ -639,24 +576,20 @@ error_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/error_data.mat', error_data)
 
-# 7.5. 保存特定时间点对比数据（扁平化格式，与第二个代码保持一致）
 time_indices = [41, 101, 141]
 comparison_data_flat = {}
 
 for t_idx in time_indices:
     x_values = X_np[t_idx, :] if len(X_np.shape) > 1 else np.linspace(-1, 1, nx)
     
-    # 使用扁平化的键名格式，与第二个代码保持一致
     comparison_data_flat[f't{t_idx}_x'] = x_values
     comparison_data_flat[f't{t_idx}_psi_true'] = psi_np[t_idx, :]
     comparison_data_flat[f't{t_idx}_psi_pred'] = psin1_grid[t_idx, :]
     comparison_data_flat[f't{t_idx}_phi_true'] = phi_np[t_idx, :]
     comparison_data_flat[f't{t_idx}_phi_pred'] = phin_grid[t_idx, :]
 
-# 保存为plot_data_time_comparison1.mat文件
 scipy.io.savemat(f'{SAVE_DIR}/plot_data_time_comparison1.mat', comparison_data_flat)
 
-# 8. 保存训练参数和配置信息（Adam版本）
 config_data = {
     'mu0': mu0,
     'mi': mi,
@@ -684,14 +617,11 @@ config_data = {
 
 scipy.io.savemat(f'{SAVE_DIR}/config_data.mat', config_data)
 
-# 9. 保存原代码中的cross-section数据
 print("保存cross-section数据...")
 
-# 生成网格用于cross-section分析
 t_flat = torch.linspace(0, 1000, h).to(device)
 x_flat = torch.linspace(-1, 1, h).to(device)
 
-# x=0处的时间序列数据
 x_cross_sections = [0]
 cross_section_time_data = {}
 
@@ -708,7 +638,6 @@ for i, x_cs in enumerate(x_cross_sections):
         'psi_values': psin1_np.flatten()
     }
 
-# 不同时刻的空间分布数据
 t_cross_sections = [0, 500, 750]
 cross_section_space_data = {}
 
@@ -727,11 +656,9 @@ for i, t_cs in enumerate(t_cross_sections):
         'phi_values': phin_np.flatten()
     }
 
-# 保存cross-section数据
 scipy.io.savemat(f'{SAVE_DIR}/cross_section_time_data.mat', cross_section_time_data)
 scipy.io.savemat(f'{SAVE_DIR}/cross_section_space_data.mat', cross_section_space_data)
 
-# 10. 创建训练摘要（Adam版本）
 training_summary = {
     'total_epochs': epochs,
     'optimizer_type': 'Adam',
@@ -744,14 +671,12 @@ training_summary = {
     'training_time_seconds': time.time() - start_time
 }
 
-# 保存训练摘要
 import json
 with open(f'{SAVE_DIR}/training_summary.json', 'w') as f:
     json.dump(training_summary, f, indent=2)
 
-# 11. 生成原代码中的综合图表数据（用于复现原始的GridSpec图）
 fig_data = {
-    'h': h,  # 网格密度
+    'h': h,
     'x_cross_sections': x_cross_sections,
     't_cross_sections': t_cross_sections
 }
@@ -773,11 +698,9 @@ print("10. cross_section_space_data.mat - 空间截面数据")
 print("11. figure_data.mat - 图表配置数据")
 print("12. training_summary.json - 训练摘要 (Adam版本)")
 
-# 原始cross-section图表（保持与原代码一致）
 fig = plt.figure(figsize=(10, 8))
 gs = GridSpec(3, 3)
 
-# x=0处的时间序列
 for i, x_cs in enumerate(x_cross_sections):
     plt.subplot(gs[0, i])
     tx = torch.stack([t_flat.to(device), x_cs * torch.ones_like(t_flat).to(device)], dim=1)
@@ -790,7 +713,6 @@ for i, x_cs in enumerate(x_cross_sections):
     plt.xlabel('t')
     plt.ylabel('psin1')
 
-# psi的空间分布
 for i, t_cs in enumerate(t_cross_sections):
     plt.subplot(gs[1, i])
     tx = torch.stack([t_cs * torch.ones_like(x_flat).to(device), x_flat.to(device)], dim=1)
@@ -803,7 +725,6 @@ for i, t_cs in enumerate(t_cross_sections):
     plt.xlabel('x')
     plt.ylabel('psin1')
 
-# phi的空间分布
 for i, t_cs in enumerate(t_cross_sections):
     plt.subplot(gs[2, i])
     tx = torch.stack([t_cs * torch.ones_like(x_flat).to(device), x_flat.to(device)], dim=1)
@@ -834,7 +755,7 @@ print(f"最终损失: {losses_total[-1]:.6f}")
 print(f"所有结果已保存至文件夹: {SAVE_DIR}")
 print("\nAdam优化器配置:")
 print("- 学习率: 3e-4")
-print("- 调度器步长: 3000")
+print("- 调度器步长: 5000")
 print("- 调度器衰减因子: 0.9")
 print("1")
 print("="*50)
